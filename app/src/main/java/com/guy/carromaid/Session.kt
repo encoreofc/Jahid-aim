@@ -1,0 +1,99 @@
+package com.guy.carromaid
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.os.SystemClock
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.math.hypot
+
+/**
+ * One START/STOP recording session. Never shoots. Every ~2 s: capture, detect, solve (if own color is set),
+ * log one CSV row; save a frame + per-circle log when the board or striker state changes.
+ */
+object Session {
+    fun isOwn(c: Coin, own: CoinColor) = c.color == own || (own == CoinColor.WHITE && c.color == CoinColor.BLUE)
+
+    private fun stamp() = SimpleDateFormat("MMdd_HHmmss", Locale.US).format(Date())
+
+    private fun num(v: Double?) = if (v == null) "none" else "%.1f".format(Locale.US, v)
+
+    private fun samePos(a: Detection, b: Detection): Boolean {
+        val sa = a.strikerAny
+        val sb = b.strikerAny
+        if ((sa == null) != (sb == null)) return false
+        if (sa != null && sb != null && hypot(sa.x - sb.x, sa.y - sb.y) > 1.5) return false
+        return a.coins.size == b.coins.size &&
+            a.coins.all { c -> b.coins.any { hypot(it.x - c.x, it.y - c.y) < 1.5 } }
+    }
+
+    suspend fun run(
+        ctx: Context,
+        own: CoinColor?,
+        grab: suspend () -> Bitmap?,
+        hideLines: (Boolean) -> Unit,
+        show: (Detection, Shot?) -> Unit,
+        say: (String) -> Unit,
+    ) {
+        val id = stamp()
+        val dir = Lab.dir(ctx)
+        val csv = File(dir, "sess_$id.csv")
+        csv.writeText(
+            "t_ms,striker_x,striker_y,on_baseline,black,white,red,blue,changed," +
+                "shot_striker_x,shot_aim_x,shot_aim_y,shot_pocket,shot_target\n",
+        )
+        val t0 = SystemClock.elapsedRealtime()
+        var prev: Detection? = null
+        var prevOn: Boolean? = null
+        var prevCount = -1
+        var saved = 0
+        var cycle = 0
+        var fails = 0
+        while (true) {
+            hideLines(true)
+            delay(120)
+            val b = grab()
+            hideLines(false)
+            if (b == null) {
+                fails++
+                say("capture failing ($fails)")
+                delay(2000)
+                continue
+            }
+            val lines = ArrayList<String>()
+            val det = withContext(Dispatchers.Default) { Detector.detect(b, Params()) { lines.add(it) } }
+            val targets = if (own == null) emptyList() else det.coins.indices.filter { isOwn(det.coins[it], own) }
+            val shot = if (targets.isEmpty()) null
+            else withContext(Dispatchers.Default) { Solver.bestShot(det.coins, targets) }
+            show(det, shot)
+
+            val on = det.strikerX != null
+            val changed = prev?.let { !samePos(it, det) } ?: true
+            val t = SystemClock.elapsedRealtime() - t0
+            csv.appendText(
+                "$t,${num(det.strikerAny?.x)},${num(det.strikerAny?.y)},$on," +
+                    "${det.coins.count { it.color == CoinColor.BLACK }},${det.coins.count { it.color == CoinColor.WHITE }}," +
+                    "${det.coins.count { it.color == CoinColor.RED }},${det.coins.count { it.color == CoinColor.BLUE }},$changed," +
+                    "${num(shot?.strikerX)},${num(shot?.aimX)},${num(shot?.aimY)}," +
+                    "${shot?.let { "%.0f:%.0f".format(Locale.US, it.pocket.x, it.pocket.y) } ?: "none"}," +
+                    "${shot?.let { val c = det.coins[it.target]; "%.0f:%.0f".format(Locale.US, c.x, c.y) } ?: "none"}\n",
+            )
+            val event = prevOn != on || prevCount != det.coins.size || cycle % 15 == 0
+            if (event && saved < 120) {
+                val ev = "ev_${id}_c$cycle"
+                File(dir, "$ev.txt").writeText(lines.joinToString("\n"))
+                File(dir, "$ev.jpg").outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 80, it) }
+                saved++
+            }
+            prev = det; prevOn = on; prevCount = det.coins.size
+            cycle++
+            say("recording: ${cycle} cycles, coins=${det.coins.size}, own=${targets.size}" + (if (own == null) " (own color not set)" else ""))
+            delay(1900)
+        }
+    }
+}

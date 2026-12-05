@@ -1,17 +1,22 @@
 package com.guy.carromaid
 
+import android.app.Activity
 import android.content.Intent
+import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -47,6 +52,19 @@ fun Screen() {
     var pull by remember { mutableStateOf(Prefs.pullPx(ctx)?.toString() ?: "") }
     var rootInfo by remember { mutableStateOf("not checked") }
     var msg by remember { mutableStateOf("") }
+    var preview by remember { mutableStateOf("") }
+    val projLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        val d = r.data
+        val svc = Intent(ctx, OverlayService::class.java)
+        if (r.resultCode == Activity.RESULT_OK && d != null) {
+            svc.putExtra("rc", r.resultCode)
+            svc.putExtra("data", d)
+            msg = "overlay started with screen capture"
+        } else {
+            msg = "overlay started WITHOUT capture permission (needs root capture)"
+        }
+        ctx.startForegroundService(svc)
+    }
     var labPull by remember { mutableStateOf(Prefs.labPull(ctx)?.toString() ?: "") }
 
     Column(
@@ -98,11 +116,20 @@ fun Screen() {
 
         Button(onClick = {
             if (!Settings.canDrawOverlays(ctx)) msg = "grant overlay permission first"
-            else { ctx.startForegroundService(Intent(ctx, OverlayService::class.java)); msg = "overlay started" }
+            else projLauncher.launch(ctx.getSystemService(MediaProjectionManager::class.java).createScreenCaptureIntent())
         }) { Text("Start overlay") }
         Button(onClick = { ctx.stopService(Intent(ctx, OverlayService::class.java)); msg = "overlay stopped" }) {
             Text("Stop overlay")
         }
         Text(msg)
+
+        Text("Lab data without root")
+        Button(onClick = { preview = Export.preview(ctx, "summary", 60) }) { Text("Show summary") }
+        Button(onClick = { preview = Export.preview(ctx, "dump", 80) }) { Text("Show latest dump") }
+        Button(onClick = { preview = Export.preview(ctx, "sess", 40) }) { Text("Show latest session") }
+        Button(onClick = { preview = Export.preview(ctx, "ev_", 80) }) { Text("Show latest event dump") }
+        Button(onClick = { preview = Export.preview(ctx, "pull", 40) }) { Text("Show latest pull trace") }
+        Button(onClick = { msg = Export.zipToDownloads(ctx) }) { Text("Save all lab files as zip in Download") }
+        SelectionContainer { Text(preview) }
     }
 }
