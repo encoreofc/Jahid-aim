@@ -53,20 +53,26 @@ object Detector {
             val pt = toP(p)
             val hsv = meanHsv(f, p.x, p.y, Geo.COIN_R.toInt())
             val cls = hsv?.let { classify(it) }
+            val nearCenter = hypot(pt.x - Geo.CENTER.x, pt.y - Geo.CENTER.y) <= 90
+            // Opponent coins carry avatar pictures, so their average color is unreliable: anything that is
+            // not clearly black/white/blue (and not the queen at the center) is kept as OTHER, a blocker only.
+            val color = when (cls) {
+                CoinColor.BLACK, CoinColor.WHITE, CoinColor.BLUE -> cls
+                CoinColor.RED -> if (nearCenter) CoinColor.RED else CoinColor.OTHER
+                else -> CoinColor.OTHER
+            }
             val status = when {
                 Geo.POCKETS.any { hypot(pt.x - it.x, pt.y - it.y) < 36 } -> "near_pocket"
                 any != null && hypot(pt.x - any.x, pt.y - any.y) < 30 -> "near_striker"
-                cls == null -> "unclassified"
-                cls == CoinColor.RED && hypot(pt.x - Geo.CENTER.x, pt.y - Geo.CENTER.y) > 90 -> "red_far"
                 else -> "kept"
             }
             log?.invoke(
                 "coin,%.0f,%.0f,votes=%d,hsv=%.0f/%.2f/%.2f,%s,%s".format(
                     Locale.US, pt.x, pt.y, p.votes,
-                    hsv?.get(0) ?: -1f, hsv?.get(1) ?: -1f, hsv?.get(2) ?: -1f, cls, status,
+                    hsv?.get(0) ?: -1f, hsv?.get(1) ?: -1f, hsv?.get(2) ?: -1f, color, status,
                 ),
             )
-            if (status == "kept") coins.add(Coin(pt.x, pt.y, cls!!))
+            if (status == "kept") coins.add(Coin(pt.x, pt.y, color))
         }
         return Detection(coins, base?.x, any)
     }

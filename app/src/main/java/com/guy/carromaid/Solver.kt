@@ -5,7 +5,7 @@ import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 
-enum class CoinColor { BLACK, WHITE, RED, BLUE }
+enum class CoinColor { BLACK, WHITE, RED, BLUE, OTHER }
 
 data class Coin(val x: Double, val y: Double, val color: CoinColor)
 

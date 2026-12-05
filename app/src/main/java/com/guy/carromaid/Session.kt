@@ -23,6 +23,9 @@ object Session {
 
     private fun num(v: Double?) = if (v == null) "none" else "%.1f".format(Locale.US, v)
 
+    private fun coinsStill(a: Detection, b: Detection) =
+        a.coins.size == b.coins.size && a.coins.all { c -> b.coins.any { hypot(it.x - c.x, it.y - c.y) < 1.5 } }
+
     private fun samePos(a: Detection, b: Detection): Boolean {
         val sa = a.strikerAny
         val sb = b.strikerAny
@@ -44,7 +47,7 @@ object Session {
         val dir = Lab.dir(ctx)
         val csv = File(dir, "sess_$id.csv")
         csv.writeText(
-            "t_ms,striker_x,striker_y,on_baseline,black,white,red,blue,changed," +
+            "t_ms,striker_x,striker_y,on_baseline,black,white,red,blue,other,changed," +
                 "shot_striker_x,shot_aim_x,shot_aim_y,shot_pocket,shot_target\n",
         )
         val t0 = SystemClock.elapsedRealtime()
@@ -68,17 +71,19 @@ object Session {
             val lines = ArrayList<String>()
             val det = withContext(Dispatchers.Default) { Detector.detect(b, Params()) { lines.add(it) } }
             val targets = if (own == null) emptyList() else det.coins.indices.filter { isOwn(det.coins[it], own) }
-            val shot = if (targets.isEmpty()) null
+            val on = det.strikerX != null
+            val still = prev?.let { coinsStill(it, det) } ?: false
+            // Draw a shot only on our turn (striker on our baseline) and when the coins stopped moving.
+            val shot = if (!on || !still || targets.isEmpty()) null
             else withContext(Dispatchers.Default) { Solver.bestShot(det.coins, targets) }
             show(det, shot)
 
-            val on = det.strikerX != null
             val changed = prev?.let { !samePos(it, det) } ?: true
             val t = SystemClock.elapsedRealtime() - t0
             csv.appendText(
                 "$t,${num(det.strikerAny?.x)},${num(det.strikerAny?.y)},$on," +
                     "${det.coins.count { it.color == CoinColor.BLACK }},${det.coins.count { it.color == CoinColor.WHITE }}," +
-                    "${det.coins.count { it.color == CoinColor.RED }},${det.coins.count { it.color == CoinColor.BLUE }},$changed," +
+                    "${det.coins.count { it.color == CoinColor.RED }},${det.coins.count { it.color == CoinColor.BLUE }},${det.coins.count { it.color == CoinColor.OTHER }},$changed," +
                     "${num(shot?.strikerX)},${num(shot?.aimX)},${num(shot?.aimY)}," +
                     "${shot?.let { "%.0f:%.0f".format(Locale.US, it.pocket.x, it.pocket.y) } ?: "none"}," +
                     "${shot?.let { val c = det.coins[it.target]; "%.0f:%.0f".format(Locale.US, c.x, c.y) } ?: "none"}\n",
@@ -92,7 +97,7 @@ object Session {
             }
             prev = det; prevOn = on; prevCount = det.coins.size
             cycle++
-            say("recording: ${cycle} cycles, coins=${det.coins.size}, own=${targets.size}" + (if (own == null) " (own color not set)" else ""))
+            say("recording: ${cycle} cycles, coins=${det.coins.size}, own=${targets.size}, " + (if (on) "your turn" else "waiting") + (if (own == null) " (own color not set)" else ""))
             delay(1900)
         }
     }
