@@ -98,6 +98,7 @@ object Detector {
     private fun classify(hsv: FloatArray): CoinColor? {
         val hue = hsv[0]; val s = hsv[1]; val v = hsv[2]
         return when {
+            hue in 190f..260f && s > 0.45f && v > 0.2f -> CoinColor.BLUE
             v < 0.35f -> CoinColor.BLACK
             (hue < 20f || hue > 330f) && s > 0.47f -> CoinColor.RED
             s < 0.27f && v > 0.59f -> CoinColor.WHITE
