@@ -25,6 +25,9 @@ class AimView(ctx: Context) : View(ctx) {
 
     override fun onDraw(canvas: Canvas) {
         if (!enabledLines) return
+        val loc = IntArray(2)
+        getLocationOnScreen(loc)
+        canvas.translate(-loc[0].toFloat(), -loc[1].toFloat())
         // pockets are always drawn as an alignment check against the real board
         for (p in Geo.POCKETS) canvas.drawCircle(p.x.toFloat(), p.y.toFloat(), 30f, pocketPaint)
         for (c in coins) canvas.drawCircle(c.x.toFloat(), c.y.toFloat(), Geo.COIN_R.toFloat(), coinPaint)
