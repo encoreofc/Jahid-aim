@@ -38,4 +38,8 @@ object Geo {
     const val EDGE_THR = 120
     const val COIN_MIN_VOTES = 45
     const val STRIKER_MIN_VOTES = 65
+
+    // Opponent coins can be dark with a light emblem; own coins are plain dark. UNTUNED: check "emb=" in dump logs.
+    const val EMBLEM_GRAY = 130
+    const val EMBLEM_FRAC = 0.05
 }

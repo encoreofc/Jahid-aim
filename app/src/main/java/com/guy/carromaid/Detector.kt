@@ -56,20 +56,22 @@ object Detector {
             val nearCenter = hypot(pt.x - Geo.CENTER.x, pt.y - Geo.CENTER.y) <= 90
             // Opponent coins carry avatar pictures, so their average color is unreliable: anything that is
             // not clearly black/white/blue (and not the queen at the center) is kept as OTHER, a blocker only.
+            val emb = embFraction(f, p.x, p.y, Geo.COIN_R.toInt())
             val color = when (cls) {
-                CoinColor.BLACK, CoinColor.WHITE, CoinColor.BLUE -> cls
+                CoinColor.BLACK -> if (emb > Geo.EMBLEM_FRAC) CoinColor.OTHER else CoinColor.BLACK
+                CoinColor.WHITE, CoinColor.BLUE -> cls
                 CoinColor.RED -> if (nearCenter) CoinColor.RED else CoinColor.OTHER
                 else -> CoinColor.OTHER
             }
             val status = when {
-                Geo.POCKETS.any { hypot(pt.x - it.x, pt.y - it.y) < 36 } -> "near_pocket"
+                Geo.POCKETS.any { hypot(pt.x - it.x, pt.y - it.y) < 44 } -> "near_pocket"
                 any != null && hypot(pt.x - any.x, pt.y - any.y) < 30 -> "near_striker"
                 else -> "kept"
             }
             log?.invoke(
-                "coin,%.0f,%.0f,votes=%d,hsv=%.0f/%.2f/%.2f,%s,%s".format(
+                "coin,%.0f,%.0f,votes=%d,hsv=%.0f/%.2f/%.2f,emb=%.3f,%s,%s".format(
                     Locale.US, pt.x, pt.y, p.votes,
-                    hsv?.get(0) ?: -1f, hsv?.get(1) ?: -1f, hsv?.get(2) ?: -1f, color, status,
+                    hsv?.get(0) ?: -1f, hsv?.get(1) ?: -1f, hsv?.get(2) ?: -1f, emb, color, status,
                 ),
             )
             if (status == "kept") coins.add(Coin(pt.x, pt.y, color))
@@ -82,6 +84,22 @@ object Detector {
         val f = frame(bmp)
         return hough(f, 30.0, edgeThr, minVotes)
             .map { P((it.x + Geo.ROI_X0).toDouble(), (it.y + Geo.ROI_Y0).toDouble()) }
+    }
+
+    /** Share of bright pixels inside the coin; plain dark coins stay near 0, emblem coins do not. */
+    private fun embFraction(f: Frame, cx: Int, cy: Int, r: Int): Double {
+        val rr = (r * 0.75).toInt().coerceAtLeast(4)
+        var n = 0
+        var bright = 0
+        for (dy in -rr..rr) for (dx in -rr..rr) {
+            if (dx * dx + dy * dy > rr * rr) continue
+            val x = cx + dx
+            val y = cy + dy
+            if (x < 0 || y < 0 || x >= f.w || y >= f.h) continue
+            n++
+            if (f.gray[y * f.w + x] > Geo.EMBLEM_GRAY) bright++
+        }
+        return if (n == 0) 0.0 else bright.toDouble() / n
     }
 
     private fun meanHsv(f: Frame, cx: Int, cy: Int, r: Int): FloatArray? {

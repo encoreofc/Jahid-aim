@@ -76,7 +76,7 @@ object Session {
             // Draw a shot only on our turn (striker on our baseline) and when the coins stopped moving.
             val shot = if (!on || !still || targets.isEmpty()) null
             else withContext(Dispatchers.Default) { Solver.bestShot(det.coins, targets) }
-            show(det, shot)
+            if (still) show(det, shot) else show(Detection(emptyList(), null), null)
 
             val changed = prev?.let { !samePos(it, det) } ?: true
             val t = SystemClock.elapsedRealtime() - t0
