@@ -47,7 +47,35 @@ jobs:
         run: gradle wrapper --gradle-version 8.9
 
       - name: Build debug APK
-        run: ./gradlew assembleDebug --stacktrace
+        id: gradle
+        run: |
+          set -o pipefail
+          ./gradlew assembleDebug --stacktrace 2>&1 | tee build.log
+
+      - name: Show Kotlin/Gradle errors
+        if: failure() && steps.gradle.outcome == 'failure'
+        run: |
+          echo "::group::Kotlin compile errors (e: lines)"
+          grep -E "^e: " build.log || echo "no 'e:' lines found"
+          echo "::endgroup::"
+          echo "::group::What went wrong"
+          grep -A 15 "What went wrong" build.log || echo "no 'What went wrong' section found"
+          echo "::endgroup::"
+          echo "::group::Last 80 lines of build log"
+          tail -n 80 build.log
+          echo "::endgroup::"
+          # Surface the first error as an annotation so it shows on the run summary
+          grep -E "^e: " build.log | head -n 5 | while IFS= read -r line; do
+            echo "::error::$line"
+          done
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build.log
+          if-no-files-found: ignore
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
