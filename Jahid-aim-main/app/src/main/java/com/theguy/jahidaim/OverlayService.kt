@@ -37,6 +37,7 @@ class OverlayService : Service() {
         startForegroundWithNotification()
         setupOverlayView()
         startReading()
+        LiveScan.start(this) { msg -> mainHandler.post { statusText.text = msg } }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -49,6 +50,7 @@ class OverlayService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        LiveScan.stop()
         bridge?.stop()
         if (::windowManager.isInitialized && ::root.isInitialized) {
             try { windowManager.removeView(root) } catch (_: Exception) {}

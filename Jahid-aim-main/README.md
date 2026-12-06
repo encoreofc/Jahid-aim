@@ -139,3 +139,19 @@ installed game's base and split APKs into the app's files dir
 (`files/carrom_apks/`), then extracts `lib/arm64-v8a/*.so` into
 `files/carrom_libs/`. It needs the game installed on the same device. Feature
 modules that were never downloaded will not appear. Not built or run here.
+
+
+## Carrom Pool 19.7.0 static findings and live scanner (added)
+
+- `docs/carrom-19.7.0-static-findings.md`: StrikerLogic vtable candidates, the position candidate at `this+0x10` (double), and open items. These are candidates, not `offsets.json` values.
+- `tools/`: read-only Python scripts for the static analysis (run in Termux).
+- `native/instscan/`: a root-only live scanner. `find` locates object candidates by vtable pointer, and `watch` prints their fields. Not built or run by me.
+
+`offsets.json` is still unchanged (`status: "unknown"`). Candidates must be confirmed at runtime before they are written there.
+
+
+## Match recording (starts with the overlay, runs until stopped)
+
+Start the overlay (or tap "Start match recording") at any time. The recorder waits for the game, finds StrikerLogic candidates by vtable pointer, and logs every change of their fields for the whole match, re-finding candidates every 20 seconds. The log is copied to `Downloads/JahidAim/match_<time>.log` after every cycle and when stopped. Stop it with "Stop overlay".
+
+Needs root, and the scanner built by CI (`app/src/main/assets/instscan_arm64`). The vtable RVA is a static candidate; the log shows whether candidates match.

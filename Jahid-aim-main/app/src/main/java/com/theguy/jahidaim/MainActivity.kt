@@ -55,6 +55,13 @@ class MainActivity : Activity() {
             text = "Inspect game install (find engine .so)"
             setOnClickListener { inspectGame() }
         }
+        val btnLive = Button(this).apply {
+            text = "Start match recording"
+            setOnClickListener {
+                copyStatus.text = "recording started (log: Downloads/JahidAim/match_*.log)"
+                LiveScan.start(this@MainActivity) { m -> runOnUiThread { copyStatus.text = m } }
+            }
+        }
         val btnRecon = Button(this).apply {
             text = "Root recon (pid, maps, copy engine .so)"
             setOnClickListener { rootRecon() }
@@ -65,7 +72,10 @@ class MainActivity : Activity() {
         }
         val btnStop = Button(this).apply {
             text = "Stop overlay"
-            setOnClickListener { OverlayService.stop(this@MainActivity) }
+            setOnClickListener {
+                LiveScan.stop()
+                OverlayService.stop(this@MainActivity)
+            }
         }
 
         layout.addView(title)
@@ -76,6 +86,7 @@ class MainActivity : Activity() {
         layout.addView(btnStart)
         layout.addView(btnCopyApks)
         layout.addView(btnInspect)
+        layout.addView(btnLive)
         layout.addView(btnRecon)
         layout.addView(btnExport)
         layout.addView(btnStop)
