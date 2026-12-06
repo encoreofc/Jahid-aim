@@ -18,11 +18,15 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK + NDK
-        uses: android-actions/setup-android@v3
-
+      # The ubuntu-latest runner already ships an Android SDK at $ANDROID_SDK_ROOT.
+      # android-actions/setup-android@v3 failed here (it tried to replace the
+      # preinstalled cmdline-tools and then ran `sdkmanager tools`, which no longer
+      # exists), so we use the runner's SDK directly and install only the NDK.
       - name: Install NDK
-        run: sdkmanager --install "ndk;26.1.10909125"
+        run: |
+          echo "SDK root: $ANDROID_SDK_ROOT"
+          yes | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --install "ndk;26.1.10909125"
 
       - name: Build native root reader (arm64)
         run: |
