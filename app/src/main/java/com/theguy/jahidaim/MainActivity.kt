@@ -97,7 +97,7 @@ class MainActivity : Activity() {
                 val libs = ApkExtractor.extractArm64Libs(apks, java.io.File(filesDir, "carrom_libs"))
                 "copied ${apks.size} APK(s), ${libs.size} arm64 .so file(s) to app files dir"
             } catch (e: Exception) {
-                "APK copy failed: ${e.javaClass.simpleName}: ${e.message}"
+                "APK copy failed: ${e.message ?: e.javaClass.simpleName}"
             }
             runOnUiThread { Toast.makeText(this, msg, Toast.LENGTH_LONG).show() }
         }.start()

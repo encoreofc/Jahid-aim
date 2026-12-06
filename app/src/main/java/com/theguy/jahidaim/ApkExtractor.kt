@@ -26,7 +26,14 @@ object ApkExtractor {
         return sources.map { path ->
             val src = File(path)
             val dst = File(outDir, src.name)
-            src.inputStream().use { input -> dst.outputStream().use { input.copyTo(it) } }
+            try {
+                src.inputStream().use { input -> dst.outputStream().use { input.copyTo(it) } }
+            } catch (e: Exception) {
+                throw IllegalStateException(
+                    "copy step failed for $path (exists=${src.exists()}, size=${src.length()}, " +
+                        "canRead=${src.canRead()}): ${e.javaClass.simpleName}: ${e.message}", e
+                )
+            }
             dst
         }
     }
@@ -36,6 +43,14 @@ object ApkExtractor {
         outDir.mkdirs()
         val written = mutableListOf<File>()
         for (apk in apks) {
+            val zipCheck = try {
+                ZipFile(apk).use { it.size() }
+            } catch (e: Exception) {
+                throw IllegalStateException(
+                    "zip step failed for ${apk.name} (size=${apk.length()}): ${e.javaClass.simpleName}: ${e.message}", e
+                )
+            }
+            if (zipCheck < 0) continue
             ZipFile(apk).use { zip ->
                 zip.entries().asSequence()
                     .filter { !it.isDirectory && it.name.startsWith(ABI_PREFIX) && it.name.endsWith(".so") }
