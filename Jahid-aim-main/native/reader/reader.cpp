@@ -92,6 +92,18 @@ int64_t parse_int(const std::string& s, int64_t def) {
 
 // ---- module + memory -------------------------------------------------------
 
+// A configured module ending in '*' matches by file-name prefix (the engine
+// file name carries a build-specific suffix); otherwise the name must match exactly.
+bool module_matches(const std::string& line, const std::string& module_name) {
+    size_t sp = line.find_last_of(" \t");
+    std::string path = (sp == std::string::npos) ? line : line.substr(sp + 1);
+    size_t sl = path.find_last_of('/');
+    std::string base = (sl == std::string::npos) ? path : path.substr(sl + 1);
+    if (!module_name.empty() && module_name.back() == '*')
+        return base.compare(0, module_name.size() - 1, module_name, 0, module_name.size() - 1) == 0;
+    return base == module_name;
+}
+
 bool find_module_range(pid_t pid, const std::string& module_name,
                         uintptr_t& start, uintptr_t& end) {
     char path[64];
@@ -102,9 +114,7 @@ bool find_module_range(pid_t pid, const std::string& module_name,
     bool found = false;
     uintptr_t first_start = 0, last_end = 0;
     while (std::getline(f, line)) {
-        if (line.size() < module_name.size()) continue;
-        if (line.compare(line.size() - module_name.size(), module_name.size(), module_name) != 0)
-            continue;
+        if (!module_matches(line, module_name)) continue;
         uintptr_t s = 0, e = 0;
         if (sscanf(line.c_str(), "%lx-%lx", &s, &e) != 2) continue;
         if (!found) { first_start = s; found = true; }

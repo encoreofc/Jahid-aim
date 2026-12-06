@@ -52,8 +52,12 @@ class MainActivity : Activity() {
             setOnClickListener { copyGameApks() }
         }
         val btnInspect = Button(this).apply {
-            text = "Inspect game install (find libcpp_code.so)"
+            text = "Inspect game install (find engine .so)"
             setOnClickListener { inspectGame() }
+        }
+        val btnRecon = Button(this).apply {
+            text = "Root recon (pid, maps, copy engine .so)"
+            setOnClickListener { rootRecon() }
         }
         val btnExport = Button(this).apply {
             text = "Export libs to Downloads/JahidAim"
@@ -72,6 +76,7 @@ class MainActivity : Activity() {
         layout.addView(btnStart)
         layout.addView(btnCopyApks)
         layout.addView(btnInspect)
+        layout.addView(btnRecon)
         layout.addView(btnExport)
         layout.addView(btnStop)
         layout.addView(copyStatus)
@@ -111,9 +116,9 @@ class MainActivity : Activity() {
                 val libs = ApkExtractor.extractArm64Libs(apks, java.io.File(filesDir, "carrom_libs"))
                 val listing = libs.sortedByDescending { it.length() }
                     .joinToString("\n") { "${it.name}  ${it.length() / 1024} KB" }
-                val hasEngine = libs.any { it.name == "libcpp_code.so" }
+                val hasEngine = libs.any { it.name.startsWith("libgame-CARROM") }
                 "copied ${apks.size} APK(s), ${libs.size} arm64 .so file(s)\n" +
-                    "libcpp_code.so present: $hasEngine\n$listing"
+                    "engine (libgame-CARROM*) present: $hasEngine\n$listing"
             } catch (e: Exception) {
                 "APK copy failed: ${e.message ?: e.javaClass.simpleName}"
             }
@@ -136,6 +141,19 @@ class MainActivity : Activity() {
                 "inspect failed: ${e.message ?: e.javaClass.simpleName}"
             }
             runOnUiThread { copyStatus.text = msg }
+        }.start()
+    }
+
+    /** Needs root and the game running. Output also goes to Downloads/JahidAim/recon.txt. */
+    private fun rootRecon() {
+        copyStatus.text = "root recon running..."
+        Thread {
+            val report = RootRecon.run(this)
+            val saved = try {
+                ApkExtractor.exportTextToDownloads(this, "recon.txt", report)
+                "\n(saved to Downloads/JahidAim/recon.txt)"
+            } catch (e: Exception) { "\n(save failed: ${e.message})" }
+            runOnUiThread { copyStatus.text = report + saved }
         }.start()
     }
 

@@ -107,7 +107,7 @@ ReClass.NET or GameGuardian. Shortest path:
 
 ## Known gaps
 
-- Coordinate system of `libcpp_code.so` (up axis, origin, units) — unstated,
+- Coordinate system of `libgame-CARROM*.so (observed: libgame-CARROM-GooglePlay-Gold-Release-Module-1498.so, 51554 KB)` (up axis, origin, units) — unstated,
   confirm empirically in step 3 above rather than assuming it matches the
   `engine_playbooks` defaults for a different engine.
 - No world-to-screen transform exists yet; the overlay dot is raw game-space
@@ -116,13 +116,21 @@ ReClass.NET or GameGuardian. Shortest path:
 - Coin reading, trick-shot bounce rendering (wiring `Trajectory.kt` to live
   coin data), and any autoplay/input path are not started.
 
-## No root yet: locating libcpp_code.so
+## No root yet: locating libgame-CARROM*.so (observed: libgame-CARROM-GooglePlay-Gold-Release-Module-1498.so, 51554 KB)
 
 "Inspect game install" writes `Downloads/JahidAim/inspect.txt`: version, install
 paths, every `.so` inside every installed APK/split, and the native lib dir.
-If `libcpp_code.so` is in none of them, it is not shipped in the installed
+If `libgame-CARROM*.so (observed: libgame-CARROM-GooglePlay-Gold-Release-Module-1498.so, 51554 KB)` is in none of them, it is not shipped in the installed
 APKs (for example downloaded by the game into its private storage at runtime),
 and without root it cannot be reached from this app.
+
+## Root recon (when root works on the phone)
+
+Start Carrom Pool, open a match, then tap "Root recon". It runs `assets/recon.sh`
+under `su`: game pid, version, the `libcpp_code` lines of `/proc/<pid>/maps`
+(shows how and where the engine is mapped), any `libcpp_code*` file found on
+disk (copied to `Downloads/JahidAim/`), and the game's private files listing.
+Output is also saved as `Downloads/JahidAim/recon.txt`.
 
 ## Copying the installed game APKs (no root, no PC)
 

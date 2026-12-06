@@ -47,8 +47,8 @@ object ApkExtractor {
                     sb.append("entries=${entries.size}\n")
                     entries.filter { it.name.endsWith(".so") }
                         .forEach { sb.append("  so: ${it.name} stored=${it.method == 0} size=${it.size}\n") }
-                    val hits = entries.filter { it.name.contains("libcpp", true) }
-                    sb.append("names containing 'libcpp': ${hits.map { it.name }}\n")
+                    val hits = entries.filter { it.name.contains("libgame-CARROM", true) }
+                    sb.append("names containing 'libgame-CARROM': ${hits.map { it.name }}\n")
                 }
             } catch (e: Exception) {
                 sb.append("cannot open: ${e.javaClass.simpleName}: ${e.message}\n")

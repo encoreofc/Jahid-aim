@@ -7,7 +7,9 @@
   "dumped_on": "unset",
 
   "game_package": "com.miniclip.carrom",
-  "module": "libcpp_code.so",
+  "module": "libgame-CARROM*",
+  "observed_module_file": "libgame-CARROM-GooglePlay-Gold-Release-Module-1498.so",
+  "observed_module_size_kb": 51554,
 
   "striker_base": 0,
   "striker_chain": [],
