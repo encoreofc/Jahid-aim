@@ -4,30 +4,41 @@ plugins {
 }
 
 android {
-    namespace = "com.guy.carromaid"
+    namespace = "com.theguy.jahidaim"
     compileSdk = 34
+
     defaultConfig {
-        applicationId = "com.guy.carromaid"
-        minSdk = 26
+        applicationId = "com.theguy.jahidaim"
+        minSdk = 28
         targetSdk = 34
         versionCode = 1
-        versionName = "0.1"
+        versionName = "0.1.0"
     }
-    buildFeatures { compose = true }
-    composeOptions { kotlinCompilerExtensionVersion = "1.5.14" }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions { jvmTarget = "17" }
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+
+    // Debug-signed only: this ships no offsets, so there is nothing here
+    // worth a release key yet. Add your own signingConfig once offsets.json
+    // is actually filled in and you want a release build.
+    buildTypes {
+        debug {
+            isMinifyEnabled = false
+        }
+    }
+
+    // reader_arm64 is produced by the CI workflow's native-build job and
+    // copied into src/main/assets before this build runs (see
+    // .github/workflows/build.yml). A local build must do the same: run
+    // native/build_reader.sh first, or just place a reader_arm64 binary
+    // in app/src/main/assets yourself.
 }
 
 dependencies {
-    implementation(platform("androidx.compose:compose-bom:2024.06.00"))
-    implementation("androidx.compose.ui:ui")
-    implementation("androidx.compose.material3:material3")
-    implementation("androidx.activity:activity-compose:1.9.0")
-    implementation("androidx.core:core-ktx:1.13.1")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
-    testImplementation("junit:junit:4.13.2")
+    // org.json is already on the Android platform classpath; nothing to add.
 }

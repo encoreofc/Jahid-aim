@@ -1,0 +1,120 @@
+package com.theguy.jahidaim
+
+import android.app.Activity
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.provider.Settings
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
+
+class MainActivity : Activity() {
+
+    private lateinit var rootStatus: TextView
+    private lateinit var offsetStatus: TextView
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(48, 96, 48, 48)
+        }
+
+        val title = TextView(this).apply { text = "Jahid Aim" ; textSize = 22f }
+        offsetStatus = TextView(this).apply { textSize = 14f }
+        rootStatus = TextView(this).apply { textSize = 14f }
+
+        val btnOverlayPerm = Button(this).apply {
+            text = "Grant overlay permission"
+            setOnClickListener { requestOverlayPermission() }
+        }
+        val btnCheckRoot = Button(this).apply {
+            text = "Check root (su)"
+            setOnClickListener { checkRoot() }
+        }
+        val btnStart = Button(this).apply {
+            text = "Start overlay"
+            setOnClickListener {
+                if (!Settings.canDrawOverlays(this@MainActivity)) {
+                    Toast.makeText(this@MainActivity, "Grant overlay permission first", Toast.LENGTH_SHORT).show()
+                } else {
+                    OverlayService.start(this@MainActivity)
+                }
+            }
+        }
+        val btnCopyApks = Button(this).apply {
+            text = "Copy game APKs + arm64 libs"
+            setOnClickListener { copyGameApks() }
+        }
+        val btnStop = Button(this).apply {
+            text = "Stop overlay"
+            setOnClickListener { OverlayService.stop(this@MainActivity) }
+        }
+
+        layout.addView(title)
+        layout.addView(offsetStatus)
+        layout.addView(rootStatus)
+        layout.addView(btnOverlayPerm)
+        layout.addView(btnCheckRoot)
+        layout.addView(btnStart)
+        layout.addView(btnCopyApks)
+        layout.addView(btnStop)
+        setContentView(layout)
+
+        refreshOffsetStatus()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refreshOffsetStatus()
+    }
+
+    private fun refreshOffsetStatus() {
+        val config = OffsetConfig.load(this)
+        offsetStatus.text = if (config.isReady)
+            "offsets: ready (${config.buildName} ${config.buildVersion})"
+        else
+            "offsets: NOT configured — reading is disabled until offsets.json is filled in"
+    }
+
+    private fun requestOverlayPermission() {
+        if (!Settings.canDrawOverlays(this)) {
+            val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
+            startActivity(intent)
+        } else {
+            Toast.makeText(this, "Already granted", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    /** Copies the installed game APKs and extracts arm64 .so files, off the UI thread. */
+    private fun copyGameApks() {
+        Thread {
+            val msg = try {
+                val apks = ApkExtractor.copyInstalledApks(this)
+                val libs = ApkExtractor.extractArm64Libs(apks, java.io.File(filesDir, "carrom_libs"))
+                "copied ${apks.size} APK(s), ${libs.size} arm64 .so file(s) to app files dir"
+            } catch (e: Exception) {
+                "APK copy failed: ${e.javaClass.simpleName}: ${e.message}"
+            }
+            runOnUiThread { Toast.makeText(this, msg, Toast.LENGTH_LONG).show() }
+        }.start()
+    }
+
+    /** Just confirms `su` answers; does not request or cache any token beyond this call. */
+    private fun checkRoot() {
+        Thread {
+            val result = try {
+                val p = Runtime.getRuntime().exec(arrayOf("su", "-c", "id"))
+                val out = p.inputStream.bufferedReader().readText().trim()
+                p.waitFor()
+                if (out.contains("uid=0")) "root OK: $out" else "su ran but did not return uid=0: $out"
+            } catch (e: Exception) {
+                "no root / su not found: ${e.message}"
+            }
+            runOnUiThread { rootStatus.text = result }
+        }.start()
+    }
+}

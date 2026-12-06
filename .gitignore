@@ -1,4 +1,7 @@
 .gradle/
 build/
-local.properties
+app/build/
+*.iml
 .idea/
+local.properties
+app/src/main/assets/reader_arm64

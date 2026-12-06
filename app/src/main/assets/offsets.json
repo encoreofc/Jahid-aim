@@ -1,0 +1,23 @@
+{
+  "_readme": "Nothing numeric in this file is a real Carrom Pool value. Every offset is 0 and every chain is empty on purpose. The reader refuses to run while status is not exactly \"ready\". Fill this in only from a dump, disassembly or ReClass session against one exact installed build, then set build_name/build_version and status to \"ready\".",
+
+  "status": "unknown",
+  "build_name": "unset",
+  "build_version": "unset",
+  "dumped_on": "unset",
+
+  "game_package": "com.miniclip.carrom",
+  "module": "libcpp_code.so",
+
+  "striker_base": 0,
+  "striker_chain": [],
+  "striker_x_off": 0,
+  "striker_y_off": 0,
+
+  "coin_list_base": 0,
+  "coin_list_chain": [],
+  "coin_stride": 0,
+  "coin_count": 0,
+  "coin_x_off": 0,
+  "coin_y_off": 0
+}
