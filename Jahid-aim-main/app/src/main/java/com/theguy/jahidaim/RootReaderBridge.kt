@@ -36,9 +36,12 @@ class RootReaderBridge(private val context: Context) {
 
     /** Copies the asset binary + config into the app's own files dir and marks it executable. */
     private fun ensureFilesStaged() {
-        copyAsset("reader_arm64", readerBinaryPath)
+        // Write to a temp file and rename: overwriting a running binary fails with ETXTBSY.
+        val tmpBinary = "$readerBinaryPath.tmp"
+        copyAsset("reader_arm64", tmpBinary)
+        Runtime.getRuntime().exec(arrayOf("chmod", "755", tmpBinary)).waitFor()
+        check(File(tmpBinary).renameTo(File(readerBinaryPath))) { "cannot replace reader binary" }
         copyAsset("offsets.json", offsetsPath)
-        Runtime.getRuntime().exec(arrayOf("chmod", "755", readerBinaryPath)).waitFor()
     }
 
     private fun copyAsset(assetName: String, destPath: String) {
@@ -88,7 +91,9 @@ class RootReaderBridge(private val context: Context) {
                 }
 
                 val cmd = arrayOf("su", "-c", "$readerBinaryPath $pid $offsetsPath")
-                val proc = Runtime.getRuntime().exec(cmd)
+                val proc = ProcessBuilder(*cmd)
+                    .redirectError(ProcessBuilder.Redirect.DISCARD)
+                    .start()
                 process = proc
                 val reader = BufferedReader(InputStreamReader(proc.inputStream))
                 var line: String? = null

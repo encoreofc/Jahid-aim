@@ -51,6 +51,10 @@ class MainActivity : Activity() {
             text = "Copy game APKs + arm64 libs"
             setOnClickListener { copyGameApks() }
         }
+        val btnInspect = Button(this).apply {
+            text = "Inspect game install (find libcpp_code.so)"
+            setOnClickListener { inspectGame() }
+        }
         val btnExport = Button(this).apply {
             text = "Export libs to Downloads/JahidAim"
             setOnClickListener { exportLibs() }
@@ -67,6 +71,7 @@ class MainActivity : Activity() {
         layout.addView(btnCheckRoot)
         layout.addView(btnStart)
         layout.addView(btnCopyApks)
+        layout.addView(btnInspect)
         layout.addView(btnExport)
         layout.addView(btnStop)
         layout.addView(copyStatus)
@@ -111,6 +116,24 @@ class MainActivity : Activity() {
                     "libcpp_code.so present: $hasEngine\n$listing"
             } catch (e: Exception) {
                 "APK copy failed: ${e.message ?: e.javaClass.simpleName}"
+            }
+            runOnUiThread { copyStatus.text = msg }
+        }.start()
+    }
+
+    /** Writes a report of the game's install layout to the screen and to Downloads/JahidAim/inspect.txt. */
+    private fun inspectGame() {
+        copyStatus.text = "inspecting..."
+        Thread {
+            val msg = try {
+                val report = ApkExtractor.inspectInstall(this)
+                val saved = try {
+                    ApkExtractor.exportTextToDownloads(this, "inspect.txt", report)
+                    "\n(saved to Downloads/JahidAim/inspect.txt)"
+                } catch (e: Exception) { "\n(save failed: ${e.message})" }
+                report + saved
+            } catch (e: Exception) {
+                "inspect failed: ${e.message ?: e.javaClass.simpleName}"
             }
             runOnUiThread { copyStatus.text = msg }
         }.start()

@@ -34,8 +34,7 @@ android {
 
     // reader_arm64 is produced by the CI workflow's native-build job and
     // copied into src/main/assets before this build runs (see
-    // .github/workflows/build.yml). A local build must do the same: run
-    // native/build_reader.sh first, or just place a reader_arm64 binary
+    // .github/workflows/build.yml). A local build must do the same: compile native/reader/reader.cpp with the NDK (see README), or just place a reader_arm64 binary
     // in app/src/main/assets yourself.
 }
 

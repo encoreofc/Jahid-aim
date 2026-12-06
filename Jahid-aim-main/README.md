@@ -7,7 +7,7 @@ directly with `process_vm_readv`.
 
 ## What is real vs. gated
 
-Real and working as written:
+Written, but never compiled or run by me (static read only; native reader passes a host `g++ -fsyntax-only` check, nothing else):
 - Native reader (`native/reader/reader.cpp`): finds the configured module in
   `/proc/<pid>/maps`, resolves a pointer chain with bounds checks on every
   intermediate pointer, and reports JSON over stdout. Re-validates the module
@@ -115,6 +115,14 @@ ReClass.NET or GameGuardian. Shortest path:
   simple two-point screen calibration you do by hand.
 - Coin reading, trick-shot bounce rendering (wiring `Trajectory.kt` to live
   coin data), and any autoplay/input path are not started.
+
+## No root yet: locating libcpp_code.so
+
+"Inspect game install" writes `Downloads/JahidAim/inspect.txt`: version, install
+paths, every `.so` inside every installed APK/split, and the native lib dir.
+If `libcpp_code.so` is in none of them, it is not shipped in the installed
+APKs (for example downloaded by the game into its private storage at runtime),
+and without root it cannot be reached from this app.
 
 ## Copying the installed game APKs (no root, no PC)
 

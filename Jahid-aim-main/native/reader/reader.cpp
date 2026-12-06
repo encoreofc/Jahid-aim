@@ -11,6 +11,8 @@
 // a field, this program refuses to guess and reports offsets_unset instead
 // of reading garbage. There is no fallback table of "likely" offsets here.
 
+#include <cctype>
+#include <cerrno>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -114,6 +116,13 @@ bool find_module_range(pid_t pid, const std::string& module_name,
     return true;
 }
 
+// Android arm64 heap pointers may carry a tag in the top byte (TBI). Strip it
+// before validating or dereferencing. Assumption, not yet confirmed on the
+// target device: harmless for untagged pointers.
+inline uintptr_t untag(uintptr_t p) { return p & 0x00ff'ffff'ffff'ffffULL; }
+
+bool process_alive(pid_t pid) { return kill(pid, 0) == 0 || errno == EPERM; }
+
 bool read_mem(pid_t pid, uintptr_t addr, void* buf, size_t len) {
     if (addr < 0x1000) return false; // reject null-ish addresses outright
     struct iovec local{buf, len};
@@ -133,6 +142,7 @@ bool resolve_chain(pid_t pid, uintptr_t base, const std::vector<int64_t>& offset
     for (size_t i = 0; i + 1 < offsets.size(); ++i) {
         uintptr_t ptr = 0;
         if (!read_mem(pid, cur + static_cast<uintptr_t>(offsets[i]), &ptr, sizeof(ptr))) return false;
+        ptr = untag(ptr);
         if (ptr < 0x1000 || ptr > 0x0000'7fff'ffff'ffffULL) return false; // plausible userspace VA on arm64
         cur = ptr;
     }
@@ -216,10 +226,32 @@ int main(int argc, char** argv) {
     }
 
     uintptr_t mod_start = 0, mod_end = 0;
-    if (!find_module_range(pid, off.module, mod_start, mod_end)) {
+    // The module may not be mapped yet (game still loading): keep waiting and
+    // keep reporting, instead of exiting while the app says "waiting".
+    while (!g_stop) {
+        if (!process_alive(pid)) {
+            printf("{\"status\":\"module_gone\"}\n");
+            fflush(stdout);
+            return 4;
+        }
+        if (find_module_range(pid, off.module, mod_start, mod_end)) break;
         printf("{\"status\":\"module_not_found\",\"module\":\"%s\"}\n", off.module.c_str());
         fflush(stdout);
-        return 3;
+        usleep(1000000);
+    }
+    if (g_stop) return 0;
+
+    const unsigned char elf_magic[4] = {0x7f, 'E', 'L', 'F'};
+    unsigned char magic[4] = {};
+    if (!read_mem(pid, mod_start, magic, sizeof(magic)) || memcmp(magic, elf_magic, 4) != 0) {
+        printf("{\"status\":\"module_bad_header\"}\n");
+        fflush(stdout);
+        return 5;
+    }
+    if (off.striker_base < 0 || static_cast<uintptr_t>(off.striker_base) >= mod_end - mod_start) {
+        printf("{\"status\":\"offsets_out_of_module\"}\n");
+        fflush(stdout);
+        return 6;
     }
 
     int bad_reads = 0;

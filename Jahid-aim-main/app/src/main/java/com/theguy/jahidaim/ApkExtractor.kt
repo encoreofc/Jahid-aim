@@ -18,6 +18,59 @@ object ApkExtractor {
     const val GAME_PACKAGE = "com.miniclip.carrom"
     private const val ABI_PREFIX = "lib/arm64-v8a/"
 
+    /**
+     * Read-only report of where the game's native code could be, so the
+     * missing libcpp_code.so can be located without root. Lists the install
+     * paths, every .so in every installed APK (any path, not only
+     * lib/arm64-v8a) and the native library directory when readable.
+     */
+    fun inspectInstall(context: Context): String {
+        val sb = StringBuilder()
+        val info = try {
+            context.packageManager.getPackageInfo(GAME_PACKAGE, 0).also {
+                sb.append("versionName=${it.versionName} versionCode=${it.longVersionCode}\n")
+            }.applicationInfo
+        } catch (e: Exception) {
+            return "package $GAME_PACKAGE not visible: ${e.javaClass.simpleName}: ${e.message}"
+        } ?: return "applicationInfo is null"
+        sb.append("sourceDir=${info.sourceDir}\n")
+        sb.append("splitSourceDirs=${info.splitSourceDirs?.toList() ?: "none"}\n")
+        sb.append("nativeLibraryDir=${info.nativeLibraryDir}\n")
+        val nativeDir = File(info.nativeLibraryDir)
+        sb.append("nativeLibraryDir listing: ${nativeDir.list()?.sorted() ?: "unreadable or absent"}\n")
+        val apks = buildList { add(info.sourceDir); info.splitSourceDirs?.let { addAll(it) } }
+        for (path in apks) {
+            sb.append("\n== ${File(path).name} (${File(path).length()} bytes)\n")
+            try {
+                ZipFile(path).use { zip ->
+                    val entries = zip.entries().asSequence().toList()
+                    sb.append("entries=${entries.size}\n")
+                    entries.filter { it.name.endsWith(".so") }
+                        .forEach { sb.append("  so: ${it.name} stored=${it.method == 0} size=${it.size}\n") }
+                    val hits = entries.filter { it.name.contains("libcpp", true) }
+                    sb.append("names containing 'libcpp': ${hits.map { it.name }}\n")
+                }
+            } catch (e: Exception) {
+                sb.append("cannot open: ${e.javaClass.simpleName}: ${e.message}\n")
+            }
+        }
+        return sb.toString()
+    }
+
+    /** Writes [text] to Downloads/JahidAim/[name] (Android 10+). */
+    fun exportTextToDownloads(context: Context, name: String, text: String) {
+        check(Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) { "export needs Android 10 or newer" }
+        val values = ContentValues().apply {
+            put(MediaStore.Downloads.DISPLAY_NAME, name)
+            put(MediaStore.Downloads.MIME_TYPE, "text/plain")
+            put(MediaStore.Downloads.RELATIVE_PATH, "Download/JahidAim")
+        }
+        val uri = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+            ?: error("MediaStore insert failed for $name")
+        context.contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray()) }
+            ?: error("cannot open output for $name")
+    }
+
     /** Copies every installed APK of the game into filesDir/carrom_apks. */
     fun copyInstalledApks(context: Context): List<File> {
         val info = context.packageManager.getApplicationInfo(GAME_PACKAGE, 0)
