@@ -92,7 +92,7 @@ class RootReaderBridge(private val context: Context) {
 
                 val cmd = arrayOf("su", "-c", "$readerBinaryPath $pid $offsetsPath")
                 val proc = ProcessBuilder(*cmd)
-                    .redirectError(ProcessBuilder.Redirect.DISCARD)
+                    .redirectError(java.io.File("/dev/null"))
                     .start()
                 process = proc
                 val reader = BufferedReader(InputStreamReader(proc.inputStream))
