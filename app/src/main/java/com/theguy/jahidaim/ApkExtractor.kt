@@ -31,7 +31,7 @@ object ApkExtractor {
         }
     }
 
-    /** Extracts lib/arm64-v8a/*.so from the given APKs into [outDir]. */
+    /** Extracts the arm64-v8a shared libraries from the given APKs into [outDir]. */
     fun extractArm64Libs(apks: List<File>, outDir: File): List<File> {
         outDir.mkdirs()
         val written = mutableListOf<File>()

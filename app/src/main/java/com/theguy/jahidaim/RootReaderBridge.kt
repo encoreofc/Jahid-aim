@@ -91,7 +91,7 @@ class RootReaderBridge(private val context: Context) {
                 val proc = Runtime.getRuntime().exec(cmd)
                 process = proc
                 val reader = BufferedReader(InputStreamReader(proc.inputStream))
-                var line: String?
+                var line: String? = null
                 while (running && reader.readLine().also { line = it } != null) {
                     val text = line ?: continue
                     onState(parseLine(text))
