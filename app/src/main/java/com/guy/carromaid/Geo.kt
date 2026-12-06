@@ -41,5 +41,11 @@ object Geo {
 
     // Opponent coins can be dark with a light emblem; own coins are plain dark. UNTUNED: check "emb=" in dump logs.
     const val EMBLEM_GRAY = 130
-    const val EMBLEM_FRAC = 0.05
+    const val EMBLEM_FRAC = 0.10
+
+    // Score-bar coin icons: left = you, right = opponent (from screenshots, eyeballed). Used to learn both coin skins.
+    const val HUD_OWN_X = 79
+    const val HUD_OPP_X = 640
+    const val HUD_Y = 248
+    const val HUD_MIN_DIST = 60.0
 }

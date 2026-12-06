@@ -5,8 +5,14 @@ import android.graphics.Color
 import java.util.Locale
 import kotlin.math.hypot
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
-data class Detection(val coins: List<Coin>, val strikerX: Double?, val strikerAny: P? = null)
+data class Detection(
+    val coins: List<Coin>,
+    val strikerX: Double?,
+    val strikerAny: P? = null,
+    val hudOk: Boolean = false,
+)
 
 data class Params(
     val edgeThr: Int = Geo.EDGE_THR,
@@ -15,9 +21,11 @@ data class Params(
 )
 
 /**
- * Fixed-radius Hough circle voting on the board region. Thresholds are untuned (see Geo and Params).
- * Red is accepted only near the board center (queen start); red elsewhere is board marking.
- * strikerX is set only when the striker is within 30 px of the baseline; strikerAny is anywhere in the ROI.
+ * Fixed-radius Hough circle voting on the board region (thresholds untuned, see Geo and Params).
+ * Own vs opponent coins: each board coin is matched to the closer of the two score-bar coin icons
+ * (left = you, right = opponent), so any skin works. If the icons look alike or cannot be read,
+ * it falls back to the older color rules. The red queen near the board center is kept as RED.
+ * strikerX is set only when the striker is within 30 px of our baseline; strikerAny is anywhere in the ROI.
  */
 object Detector {
     private class Peak(val x: Int, val y: Int, val votes: Int)
@@ -48,24 +56,37 @@ object Detector {
         log?.invoke("striker_any,x=${any?.x},y=${any?.y},votes=${strikerPeaks.firstOrNull()?.votes}")
         log?.invoke("striker_baseline,x=${base?.x},y=${base?.y}")
 
+        val ownSig = sig(bmp, Geo.HUD_OWN_X, Geo.HUD_Y, 10)
+        val oppSig = sig(bmp, Geo.HUD_OPP_X, Geo.HUD_Y, 10)
+        val sigs = if (ownSig != null && oppSig != null && dist(ownSig, oppSig) > Geo.HUD_MIN_DIST) ownSig to oppSig else null
+        log?.invoke(
+            "hud,ok=${sigs != null},own=${ownSig?.joinToString("/") { "%.0f".format(Locale.US, it) }}," +
+                "opp=${oppSig?.joinToString("/") { "%.0f".format(Locale.US, it) }}",
+        )
+
         val coins = ArrayList<Coin>()
         for (p in coinPeaks) {
             val pt = toP(p)
             val hsv = meanHsv(f, p.x, p.y, Geo.COIN_R.toInt())
             val cls = hsv?.let { classify(it) }
-            val nearCenter = hypot(pt.x - Geo.CENTER.x, pt.y - Geo.CENTER.y) <= 90
-            // Opponent coins carry avatar pictures, so their average color is unreliable: anything that is
-            // not clearly black/white/blue (and not the queen at the center) is kept as OTHER, a blocker only.
             val emb = embFraction(f, p.x, p.y, Geo.COIN_R.toInt())
-            val color = when (cls) {
-                CoinColor.BLACK -> if (emb > Geo.EMBLEM_FRAC) CoinColor.OTHER else CoinColor.BLACK
-                CoinColor.WHITE, CoinColor.BLUE -> cls
-                CoinColor.RED -> if (nearCenter) CoinColor.RED else CoinColor.OTHER
-                else -> CoinColor.OTHER
+            val nearCenter = hypot(pt.x - Geo.CENTER.x, pt.y - Geo.CENTER.y) <= 90
+            val color = when {
+                cls == CoinColor.RED && nearCenter -> CoinColor.RED
+                sigs != null -> {
+                    val s = sig(bmp, pt.x.roundToInt(), pt.y.roundToInt(), 10)
+                    if (s == null) CoinColor.OTHER
+                    else if (dist(s, sigs.first) <= dist(s, sigs.second)) CoinColor.OWN else CoinColor.OTHER
+                }
+                else -> when (cls) {
+                    CoinColor.BLACK -> if (emb > Geo.EMBLEM_FRAC) CoinColor.OTHER else CoinColor.BLACK
+                    CoinColor.WHITE, CoinColor.BLUE -> cls
+                    else -> CoinColor.OTHER
+                }
             }
             val status = when {
                 Geo.POCKETS.any { hypot(pt.x - it.x, pt.y - it.y) < 44 } -> "near_pocket"
-                any != null && hypot(pt.x - any.x, pt.y - any.y) < 30 -> "near_striker"
+                base != null && hypot(pt.x - base.x, pt.y - base.y) < 30 -> "near_striker"
                 else -> "kept"
             }
             log?.invoke(
@@ -76,7 +97,7 @@ object Detector {
             )
             if (status == "kept") coins.add(Coin(pt.x, pt.y, color))
         }
-        return Detection(coins, base?.x, any)
+        return Detection(coins, base?.x, any, sigs != null)
     }
 
     /** Dark pocket discs (r~30). For comparing against Geo.POCKETS. */
@@ -86,7 +107,29 @@ object Detector {
             .map { P((it.x + Geo.ROI_X0).toDouble(), (it.y + Geo.ROI_Y0).toDouble()) }
     }
 
-    /** Share of bright pixels inside the coin; plain dark coins stay near 0, emblem coins do not. */
+    /** mean R, G, B and a bright-pixel share (x255) over a disc, in full-frame coordinates. */
+    private fun sig(bmp: Bitmap, cx: Int, cy: Int, r: Int): DoubleArray? {
+        var sr = 0L; var sg = 0L; var sb = 0L; var n = 0; var bright = 0
+        for (dy in -r..r) for (dx in -r..r) {
+            if (dx * dx + dy * dy > r * r) continue
+            val x = cx + dx
+            val y = cy + dy
+            if (x < 0 || y < 0 || x >= bmp.width || y >= bmp.height) continue
+            val c = bmp.getPixel(x, y)
+            val rr = Color.red(c); val gg = Color.green(c); val bb = Color.blue(c)
+            sr += rr; sg += gg; sb += bb; n++
+            if ((rr * 299 + gg * 587 + bb * 114) / 1000 > Geo.EMBLEM_GRAY) bright++
+        }
+        if (n == 0) return null
+        return doubleArrayOf(sr.toDouble() / n, sg.toDouble() / n, sb.toDouble() / n, 255.0 * bright / n)
+    }
+
+    private fun dist(a: DoubleArray, b: DoubleArray): Double {
+        var s = 0.0
+        for (i in a.indices) { val d = a[i] - b[i]; s += d * d }
+        return sqrt(s)
+    }
+
     private fun embFraction(f: Frame, cx: Int, cy: Int, r: Int): Double {
         val rr = (r * 0.75).toInt().coerceAtLeast(4)
         var n = 0
@@ -122,9 +165,9 @@ object Detector {
     private fun classify(hsv: FloatArray): CoinColor? {
         val hue = hsv[0]; val s = hsv[1]; val v = hsv[2]
         return when {
+            (hue < 20f || hue > 330f) && s > 0.47f -> CoinColor.RED
             hue in 190f..260f && s > 0.45f && v > 0.2f -> CoinColor.BLUE
             v < 0.35f -> CoinColor.BLACK
-            (hue < 20f || hue > 330f) && s > 0.47f -> CoinColor.RED
             s < 0.27f && v > 0.59f -> CoinColor.WHITE
             else -> null
         }
@@ -135,6 +178,7 @@ object Detector {
         val h = f.h
         val gray = f.gray
         val acc = IntArray(w * h)
+        val thr2 = edgeThr.toLong() * edgeThr
         for (y in 1 until h - 1) {
             for (x in 1 until w - 1) {
                 val i = y * w + x
@@ -142,8 +186,9 @@ object Detector {
                     gray[i + w - 1] + gray[i + w + 1]
                 val gy = -gray[i - w - 1] - 2 * gray[i - w] - gray[i - w + 1] +
                     gray[i + w - 1] + 2 * gray[i + w] + gray[i + w + 1]
-                val mag = hypot(gx.toDouble(), gy.toDouble())
-                if (mag < edgeThr) continue
+                val m2 = gx.toLong() * gx + gy.toLong() * gy
+                if (m2 < thr2) continue
+                val mag = sqrt(m2.toDouble())
                 val ux = gx / mag
                 val uy = gy / mag
                 for (s in intArrayOf(-1, 1)) {
@@ -162,7 +207,7 @@ object Detector {
         cands.sortByDescending { it.votes }
         val kept = ArrayList<Peak>()
         for (c in cands) {
-            if (kept.none { hypot((it.x - c.x).toDouble(), (it.y - c.y).toDouble()) < 22 }) kept.add(c)
+            if (kept.none { val dx = it.x - c.x; val dy = it.y - c.y; dx * dx + dy * dy < 484 }) kept.add(c)
             if (kept.size >= 60) break
         }
         return kept
