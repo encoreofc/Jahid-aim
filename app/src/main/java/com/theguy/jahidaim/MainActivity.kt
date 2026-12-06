@@ -51,6 +51,10 @@ class MainActivity : Activity() {
             text = "Copy game APKs + arm64 libs"
             setOnClickListener { copyGameApks() }
         }
+        val btnExport = Button(this).apply {
+            text = "Export libs to Downloads/JahidAim"
+            setOnClickListener { exportLibs() }
+        }
         val btnStop = Button(this).apply {
             text = "Stop overlay"
             setOnClickListener { OverlayService.stop(this@MainActivity) }
@@ -63,6 +67,7 @@ class MainActivity : Activity() {
         layout.addView(btnCheckRoot)
         layout.addView(btnStart)
         layout.addView(btnCopyApks)
+        layout.addView(btnExport)
         layout.addView(btnStop)
         layout.addView(copyStatus)
         setContentView(layout)
@@ -99,9 +104,28 @@ class MainActivity : Activity() {
             val msg = try {
                 val apks = ApkExtractor.copyInstalledApks(this)
                 val libs = ApkExtractor.extractArm64Libs(apks, java.io.File(filesDir, "carrom_libs"))
-                "copied ${apks.size} APK(s), ${libs.size} arm64 .so file(s) to app files dir"
+                val listing = libs.sortedByDescending { it.length() }
+                    .joinToString("\n") { "${it.name}  ${it.length() / 1024} KB" }
+                val hasEngine = libs.any { it.name == "libcpp_code.so" }
+                "copied ${apks.size} APK(s), ${libs.size} arm64 .so file(s)\n" +
+                    "libcpp_code.so present: $hasEngine\n$listing"
             } catch (e: Exception) {
                 "APK copy failed: ${e.message ?: e.javaClass.simpleName}"
+            }
+            runOnUiThread { copyStatus.text = msg }
+        }.start()
+    }
+
+    /** Copies the extracted libraries into the public Downloads folder, off the UI thread. */
+    private fun exportLibs() {
+        copyStatus.text = "exporting..."
+        Thread {
+            val msg = try {
+                val files = java.io.File(filesDir, "carrom_libs").listFiles()?.toList().orEmpty()
+                if (files.isEmpty()) "nothing to export: run Copy game APKs first"
+                else "exported ${ApkExtractor.exportToDownloads(this, files)} file(s) to Downloads/JahidAim"
+            } catch (e: Exception) {
+                "export failed: ${e.message ?: e.javaClass.simpleName}"
             }
             runOnUiThread { copyStatus.text = msg }
         }.start()

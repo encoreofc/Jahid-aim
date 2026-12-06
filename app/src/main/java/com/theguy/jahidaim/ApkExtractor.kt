@@ -1,6 +1,9 @@
 package com.theguy.jahidaim
 
+import android.content.ContentValues
 import android.content.Context
+import android.os.Build
+import android.provider.MediaStore
 import java.io.File
 import java.util.zip.ZipFile
 
@@ -62,5 +65,29 @@ object ApkExtractor {
             }
         }
         return written
+    }
+
+    /**
+     * Copies the given files into the public Downloads/JahidAim folder through
+     * MediaStore, so a file manager or a PC can reach them without root.
+     * Needs Android 10+ (API 29). Running it twice creates renamed duplicates.
+     */
+    fun exportToDownloads(context: Context, files: List<File>): Int {
+        check(Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) { "export needs Android 10 or newer" }
+        val resolver = context.contentResolver
+        var count = 0
+        for (f in files) {
+            val values = ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, f.name)
+                put(MediaStore.Downloads.MIME_TYPE, "application/octet-stream")
+                put(MediaStore.Downloads.RELATIVE_PATH, "Download/JahidAim")
+            }
+            val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                ?: error("MediaStore insert failed for ${f.name}")
+            val out = resolver.openOutputStream(uri) ?: error("cannot open output for ${f.name}")
+            out.use { o -> f.inputStream().use { it.copyTo(o) } }
+            count++
+        }
+        return count
     }
 }
