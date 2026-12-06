@@ -14,6 +14,7 @@ class MainActivity : Activity() {
 
     private lateinit var rootStatus: TextView
     private lateinit var offsetStatus: TextView
+    private lateinit var copyStatus: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -26,6 +27,7 @@ class MainActivity : Activity() {
         val title = TextView(this).apply { text = "Jahid Aim" ; textSize = 22f }
         offsetStatus = TextView(this).apply { textSize = 14f }
         rootStatus = TextView(this).apply { textSize = 14f }
+        copyStatus = TextView(this).apply { textSize = 13f; setTextIsSelectable(true) }
 
         val btnOverlayPerm = Button(this).apply {
             text = "Grant overlay permission"
@@ -62,6 +64,7 @@ class MainActivity : Activity() {
         layout.addView(btnStart)
         layout.addView(btnCopyApks)
         layout.addView(btnStop)
+        layout.addView(copyStatus)
         setContentView(layout)
 
         refreshOffsetStatus()
@@ -91,6 +94,7 @@ class MainActivity : Activity() {
 
     /** Copies the installed game APKs and extracts arm64 .so files, off the UI thread. */
     private fun copyGameApks() {
+        copyStatus.text = "copying..."
         Thread {
             val msg = try {
                 val apks = ApkExtractor.copyInstalledApks(this)
@@ -99,7 +103,7 @@ class MainActivity : Activity() {
             } catch (e: Exception) {
                 "APK copy failed: ${e.message ?: e.javaClass.simpleName}"
             }
-            runOnUiThread { Toast.makeText(this, msg, Toast.LENGTH_LONG).show() }
+            runOnUiThread { copyStatus.text = msg }
         }.start()
     }
 
